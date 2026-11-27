@@ -1,50 +1,46 @@
-# Seguimiento Autónomo Visual de Objetos para Drones (UAV Visual Tracker)
+# Seguimiento visual autónomo para drones (MAVLink y YOLOv8)
 
 [![Python](https://img.shields.io/badge/Python-3.9%2B-blue.svg)](https://www.python.org/)
 [![MAVLink](https://img.shields.io/badge/MAVLink-v2.0-blueviolet.svg)](https://mavlink.io/)
 [![ArduPilot](https://img.shields.io/badge/ArduPilot-SITL-red.svg)](https://ardupilot.org/)
 [![YOLOv8](https://img.shields.io/badge/YOLO-v8-yellowgreen.svg)](https://ultralytics.com/)
 
-**Autor:** Gustavo Bryan López Cosme  
-**Institución:** Universidad Nacional de Ingeniería (FIIS UNI) | LabIAR
+Autor: Gustavo Bryan López Cosme (FIIS UNI | LabIAR)
 
----
-
-## 📌 Descripción del Proyecto
-Sistema de guiado y seguimiento autónomo basado en visión computacional para vehículos aéreos no tripulados (UAVs). Integra inferencia de redes neuronales de detección de objetos (**YOLOv8**) con bucles de control proporcional-integral-derivativo (**PID**) y el protocolo de telemetría y mando **MAVLink v2.0** enlazado con **ArduPilot / MAVProxy**.
+Prototipo en Python que conecta la detección de objetos con YOLOv8 a un lazo de control PID para guiar un dron en simulador ArduPilot SITL (vía MAVProxy) mediante mensajes MAVLink v2.0.
 
 ```mermaid
 flowchart LR
     A[Cámara a bordo] --> B[Inferencia YOLOv8]
-    B --> C[Cálculo de Desviación Error Visual]
-    C --> D[Controlador PID de Guiado]
+    B --> C[Error respecto al centro del cuadro]
+    C --> D[Controlador PID]
     D --> E[Mensaje MAVLink SET_POSITION_TARGET]
-    E --> F[Autopiloto ArduPilot SITL / Drone Físico]
+    E --> F[ArduPilot SITL / Dron]
 ```
 
-## 🧠 Características Principales
-1. **Detección y Bounding Box Dinámico:** Detección de personas y vehículos con YOLOv8 en tiempo real.
-2. **Control Multieje:**
-   * **Eje Horizontal (Yaw / Vy):** Compensa el error acimutal para mantener el objetivo centrado en el sensor.
-   * **Eje Vertical (Vz):** Mantiene la altitud relativa con respecto al blanco.
-   * **Eje Longitudinal (Vx):** Regula la distancia deseada según la razón de área del cuadro delimitador.
-3. **Comunicación MAVLink:** Transmisión mediante `SET_POSITION_TARGET_LOCAL_NED` (Type mask optimizada para vectores de velocidad en marco NED).
+## Funcionamiento del lazo de control
 
-## 📊 Métricas de Desempeño
-* **Latencia de Control Total:** $<38\text{ ms}$ (inferencia + cálculo PID + emisión MAVLink).
-* **Frecuencia de Mando:** 25 Hz continuo hacia el autopiloto.
-* **Estabilidad:** Mantenimiento de tracking en simulaciones SITL ante maniobras bruscas y oscilaciones de viento simulado.
+El script `uav_tracker.py` detecta el objetivo (persona o vehículo) en tiempo real y calcula el desplazamiento del bounding box respecto al centro de la imagen. Con ese error ajusta tres ejes por separado:
 
-## 🛠️ Instalación y Ejecución
+* **Yaw / desplazamiento lateral (Vy):** corrige la desviación horizontal para centrar al objetivo en cámara.
+* **Altitud (Vz):** compensa la posición vertical respecto al blanco.
+* **Avance (Vx):** regula la distancia estimada usando el tamaño relativo del bounding box.
+
+Las velocidades calculadas se envían al autopiloto usando el mensaje `SET_POSITION_TARGET_LOCAL_NED` de MAVLink v2.0 en marco NED.
+
+## Desempeño en simulación
+
+* Latencia total por ciclo (inferencia + PID + envío MAVLink): por debajo de 38 ms
+* Frecuencia de envío de comandos: 25 Hz constantes hacia SITL
+* Comportamiento: mantiene el seguimiento del blanco en pruebas SITL ante giros bruscos y perturbaciones de viento simuladas
+
+## Ejecución local
+
+Requiere tener ArduPilot SITL o MAVProxy escuchando en `localhost:14550`:
 
 ```bash
-# Clonar repositorio
 git clone https://github.com/Gus7Ghost/drone-tracking-mavlink.git
 cd drone-tracking-mavlink
-
-# Instalar dependencias
 pip install -r requirements.txt
-
-# Ejecutar script con ArduPilot SITL / MAVProxy corriendo en localhost:14550
 python uav_tracker.py
 ```
